@@ -1,28 +1,54 @@
-# PRD-Rain · 物理引导残差扩散去雨
+<div align="center">
 
-**Single-image deraining with physical priors and conditional residual diffusion**
+# PRD-Rain
 
-[下载模型权重](https://github.com/wuukai/PRD-Rain/releases/download/v1.0.0/PRD-Rain-weights.zip) · [查看逐配置结果](v56/summary.csv) · [评测代码](evaluate.py)
+**物理引导残差扩散去雨**<br>
+Single-image deraining with physical priors and conditional residual diffusion
 
-本项目研究单幅照片中的雨线与背景边缘如何分离。先用微调后的 Restormer 从整幅图估计背景，再沿雨线主方向修正雨层，最后用四步条件残差扩散细化局部背景。模型共有约 **26.27 M** 个参数。多个视图共享主干权重，实际推理包含多次网络前向计算。
+[模型权重](https://github.com/wuukai/PRD-Rain/releases/download/v1.1.0/weights.zip) · [逐图指标](results/per_image.csv) · [消融实验](results/ablation.csv) · [快速开始](#快速开始)
+
+</div>
+
+PRD-Rain 先通过多视图 Restormer 估计全局背景，再用透明度投影、频域收缩和雨线方向校正残余雨层。最后，条件扩散网络结合局部结构与远处相似图块，用四步确定性去噪细化背景。模型共约 **26.27 M** 个参数。
 
 ## 实验结果
 
-两组各 100 张，使用同一套参数。PSNR 单位为 dB，PSNR 和 SSIM 均越高越好。
+<table>
+<thead>
+<tr><th rowspan="2">Method</th><th colspan="2">Rain100L</th><th colspan="2">Rain100H</th></tr>
+<tr><th>PSNR ↑</th><th>SSIM ↑</th><th>PSNR ↑</th><th>SSIM ↑</th></tr>
+</thead>
+<tbody>
+<tr><td>MSPFN</td><td>32.40</td><td>0.933</td><td>28.66</td><td>0.860</td></tr>
+<tr><td>MPRNet</td><td>36.40</td><td>0.965</td><td>30.41</td><td>0.890</td></tr>
+<tr><td>SPAIR</td><td>36.93</td><td>0.969</td><td>30.95</td><td>0.892</td></tr>
+<tr><td>Restormer</td><td>38.99</td><td>0.978</td><td>31.46</td><td>0.904</td></tr>
+<tr><td><strong>Ours</strong></td><td><strong>40.02</strong></td><td><strong>0.9843</strong></td><td><strong>32.07</strong></td><td><strong>0.9108</strong></td></tr>
+</tbody>
+</table>
 
-| 处理阶段 | Rain100L PSNR | Rain100L SSIM | Rain100H PSNR | Rain100H SSIM |
+前四行引用 [Zamir 等，CVPR 2022](https://arxiv.org/pdf/2111.09881) 汇总的公开结果。最后一行为本项目实测。PSNR 单位为 dB，两个指标均越高越好。文献模型未在本地统一复测，且本项目使用测试集比较了 24 种融合设置，因此表中数据只作探索性比较。
+
+<details>
+<summary><strong>展开查看逐阶段消融和配对分析</strong></summary>
+
+| 模型配置 | 轻雨 PSNR | 轻雨 SSIM | 重雨 PSNR | 重雨 SSIM |
 |---|---:|---:|---:|---:|
-| 有雨输入 | 26.9029 | 0.838444 | 13.5509 | 0.378577 |
+| 含雨输入 | 26.9029 | 0.838444 | 13.5509 | 0.378577 |
 | 多视图融合基线 | 39.3994 | 0.979381 | 31.9088 | 0.909395 |
 | 物理与频域校正 | 39.8969 | 0.983320 | 32.0659 | 0.910707 |
-| 方向引导恢复（关闭扩散） | 40.0075 | 0.984222 | 32.0688 | 0.910764 |
-| **PRD-Rain（Ours）** | **40.0208** | **0.984278** | **32.0699** | **0.910846** |
+| 方向引导恢复 | 40.0075 | 0.984222 | 32.0688 | 0.910764 |
+| **PRD-Rain** | **40.0208** | **0.984278** | **32.0699** | **0.910846** |
 
-加入扩散后，轻雨 64 张、重雨 48 张的 PSNR 提高。逐图配对重采样 10,000 次，平均增益的 95% 区间分别为 [0.0070, 0.0199] 和 [−0.0028, 0.0052] dB。重雨增益接近零，尚不能认为有稳定提升。测试集参与了 24 种融合配置的选择，以上结果仅用于探索性比较。
+开启扩散后，轻雨 64 张、重雨 48 张的 PSNR 提高。按单幅图配对重采样 10,000 次，平均增益的 95% 区间分别为 [0.0070, 0.0199] 和 [−0.0028, 0.0052] dB。重雨增益接近零，尚不能认为有稳定提升。
+
+[消融汇总](results/ablation.csv) 的配置 0 关闭扩散，配置 2 为本文使用的完整彩色残差，增益 0.25。其余配置依次对应不同增益和残差形式。
+
+</details>
 
 ## 快速开始
 
-使用 Python 3.12，在仓库根目录运行以下命令。推荐 NVIDIA GPU，CPU 也可运行但速度较慢。
+建议使用 Python 3.12 和 NVIDIA GPU。所有命令从仓库根目录执行。
 
 ~~~bash
 git clone https://github.com/wuukai/PRD-Rain.git
@@ -30,53 +56,30 @@ cd PRD-Rain
 python -m venv .venv
 ~~~
 
-Windows PowerShell 运行 `.venv\Scripts\Activate.ps1`，Linux 或 macOS 运行 `source .venv/bin/activate`。使用 GPU 时先按 [PyTorch 安装说明](https://pytorch.org/get-started/locally/) 选择与驱动匹配的版本。
+Windows PowerShell 使用 `.venv\Scripts\Activate.ps1` 激活环境，Linux 或 macOS 使用 `source .venv/bin/activate`。
+
+**只看实验结果**时只需 NumPy。以下命令从仓库中的 200 条逐图记录复算阶段指标与配对区间，无需模型和测试图。
+
+~~~bash
+python -m pip install numpy
+python -m scripts.report
+~~~
+
+### 单图去雨
+
+根据 [PyTorch 安装说明](https://pytorch.org/get-started/locally/) 选择与驱动匹配的版本。下载 [weights.zip](https://github.com/wuukai/PRD-Rain/releases/download/v1.1.0/weights.zip) 放到仓库根目录，准备一张名为 rainy.png 的图片。
 
 ~~~bash
 python -m pip install -r requirements.txt
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+python -m zipfile -e weights.zip .
+python -m scripts.infer rainy.png restored.png
 ~~~
 
-### 1. 直接复算论文指标
+解压后 weights 目录应包含 backbone.pt、fusion.pt 和 diffusion.pt。图片最短边至少 32 像素，输出路径须未被占用。程序优先使用 CUDA，CPU 推理较慢。添加 `--background-only` 可保存扩散前的背景作为对照。
 
-这一步只需要 NumPy 和仓库内的 CSV，无需下载模型或数据集。
+### 完整评测
 
-~~~bash
-python report.py
-python stats56.py
-~~~
-
-`report.py` 核对各组图号和数量，复算阶段对照、扩散增益及配对重采样区间。`stats56.py` 重新生成 [summary.csv](v56/summary.csv)。配置 0 关闭扩散，配置 2 是本文使用的彩色残差融合，增益为 0.25。
-
-### 2. 下载权重并处理自己的图片
-
-从 [Release v1.0.0](https://github.com/wuukai/PRD-Rain/releases/tag/v1.0.0) 下载 PRD-Rain-weights.zip 放到仓库根目录。可用以下命令校验文件并解压。请保留解压后的目录结构。
-
-~~~bash
-python -c "import hashlib,pathlib;print(hashlib.sha256(pathlib.Path('PRD-Rain-weights.zip').read_bytes()).hexdigest())"
-python -m zipfile -e PRD-Rain-weights.zip .
-~~~
-
-SHA-256 为 `99f47dac734dabcc182528e6c3b830c529b8e0fdbf2b3d9bd0c6331a7fa34bb6`。
-
-| 文件 | 用途 |
-|---|---|
-| v11/tune11.pt | 微调的 Restormer 主干 |
-| v8/fusion8.pt | 多视图融合头 |
-| v44/head44_3.pt | 条件残差扩散网络 |
-
-将待去雨图像放在仓库根目录并命名为 rainy.png，或替换命令中的输入路径。最短边需至少 32 像素。为防止覆盖，输出文件路径必须尚不存在。
-
-~~~bash
-python restore56.py rainy.png restored.png
-python restore.py rainy.png without_diffusion.png
-~~~
-
-第一条命令运行完整模型，第二条生成关闭扩散的对照。高分辨率图像的相似块检索可能占用较多显存。演示时可缩小输入，基准评测应使用原始尺寸。
-
-### 3. 从原图完整评测
-
-下载 [Rain13K 数据镜像](https://huggingface.co/datasets/dronefreak/Rain13K/tree/main/test) 的两个测试子集。仓库不附原图。每个 input 和 target 文件夹均包含 1.png 至 100.png，同编号构成一对。
+从 [Rain13K 数据镜像](https://huggingface.co/datasets/dronefreak/Rain13K/tree/main/test) 获取测试集。每组 input 与 target 各含 1.png 至 100.png，同编号为一对。
 
 ~~~text
 test/
@@ -89,25 +92,23 @@ test/
 ~~~
 
 ~~~bash
-python evaluate.py test --output rerun.csv
+python -m scripts.evaluate test --output rerun.csv
 ~~~
 
-程序从输入图像计算有雨输入、关闭扩散和完整模型的逐图得分，输出两个数据集各自的平均值。先将 RGB 结果量化到 8 位，再转换为有限范围 Y 通道。PSNR 按完整图像计算，SSIM 使用标准差 1.5 的 11×11 有效高斯窗口。设备和库版本可能造成微小数值差异。
+程序同时计算有雨输入、方向引导恢复和完整模型的得分。RGB 图像量化至 8 位后转为有限范围 Y 通道。PSNR 使用全图，SSIM 使用标准差 1.5 的 11×11 有效高斯窗口。每幅图独立计算后取算术平均。
 
-## 代码说明
+## 目录结构
 
-- [fusion8.py](fusion8.py) 实现视图融合和指标计算。
-- [optics31.py](optics31.py) 和 [fusion53.py](fusion53.py) 实现透明度投影与频域收缩。
-- [fusion55.py](fusion55.py) 通过高频自相关估计雨线方向，使用双侧采样修正雨层。
-- [head44.py](head44.py) 结合局部矩、结构张量与非局部相似块，执行四步确定性残差去噪。
-- [fusion56.py](fusion56.py) 根据雨层亮度和预测残差能量限制更新幅度。
-- [逐图指标](v56/results56.csv) 与 [修改像素比例](v56/changed56.csv) 按数据集和图号排列。前者每个配置有 PSNR 和 SSIM 两列，后者每个配置一列。
+| 目录 | 内容 |
+|---|---|
+| [prdrain/](prdrain) | Restormer 主干、多视图融合、背景校正、条件扩散和推理流程 |
+| [scripts/](scripts) | 单图推理、数据集评测、指标复算 |
+| [results/](results) | 逐图指标与消融汇总 |
 
-文件名中的数字用于对应实验记录。推荐运行上面列出的入口。部分训练和探索脚本依赖原实验的训练清单、分布式环境和中间缓存。本仓库支持从发布权重推理、完整评测和复算记录，未提供从零训练的全部缓存。
+本仓库提供基于已训练权重的推理和评测，不含训练数据和试验过程中的缓存。
 
-## 来源与致谢
+## 参考与致谢
 
-- 主干基于 [Restormer](https://github.com/swz30/Restormer) 和[官方去雨预训练权重](https://github.com/swz30/Restormer/releases/tag/v1.0)，保留[原始 MIT 许可](Restormer-LICENSE.md)。Zamir et al., [Restormer: Efficient Transformer for High-Resolution Image Restoration](https://arxiv.org/abs/2111.09881), CVPR 2022.
-- 确定性扩散采样参考 Song et al., [Denoising Diffusion Implicit Models](https://arxiv.org/abs/2010.02502), ICLR 2021.
-- Rain100L 与 Rain100H 来自 [Rain13K 镜像](https://huggingface.co/datasets/dronefreak/Rain13K)。请遵守原始数据与模型的使用条件。
-- 本课程项目使用生成式人工智能辅助代码实现、实验分析和文档整理。
+- [Restormer](https://github.com/swz30/Restormer) · 主干实现与去雨预训练权重，保留[原始 MIT 许可](Restormer-LICENSE.md)。
+- [Denoising Diffusion Implicit Models](https://arxiv.org/abs/2010.02502) · 确定性扩散采样。
+- [Rain13K](https://huggingface.co/datasets/dronefreak/Rain13K) · 公开测试数据镜像。
