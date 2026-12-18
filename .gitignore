@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.zip
+*.png
+*.jpg
+*.pdf
+*.docx
+.venv/
+.env
+test/
+rerun.csv
